@@ -6,11 +6,11 @@ from collections import deque
 
 import networkx as nx
 import numpy as np
-
 from mesa import Model
 from mesa.discrete_space import Network
 from mesa.experimental.data_collection import DataRecorder
 from mesa.experimental.mesa_signals import ObservableSignals
+from mesa.experimental.scenarios import Scenario
 from mesa.time.events import Priority, Schedule
 
 from .agents import SupplyNode, Tier
@@ -68,8 +68,23 @@ class SupplyChainModel(Model):
         demand_std: float = 2.0,
         panic_factor: float = 0.45,
         rng: int | np.random.Generator | None = None,
+        scenario: Scenario | None = None,
     ) -> None:
-        super().__init__(rng=rng)
+        if scenario is not None:
+            super().__init__(scenario=scenario)
+            n_suppliers = getattr(scenario, "n_suppliers", n_suppliers)
+            n_hubs = getattr(scenario, "n_hubs", n_hubs)
+            n_retailers = getattr(scenario, "n_retailers", n_retailers)
+            disruption_prob = getattr(scenario, "disruption_prob", disruption_prob)
+            disruption_duration = getattr(
+                scenario, "disruption_duration", disruption_duration
+            )
+            base_lead_time = getattr(scenario, "base_lead_time", base_lead_time)
+            mean_demand = getattr(scenario, "mean_demand", mean_demand)
+            demand_std = getattr(scenario, "demand_std", demand_std)
+            panic_factor = getattr(scenario, "panic_factor", panic_factor)
+        else:
+            super().__init__(rng=rng)
 
         self.disruption_prob = disruption_prob
         self.disruption_duration = disruption_duration
@@ -82,11 +97,11 @@ class SupplyChainModel(Model):
         self.grid = Network(self.graph, random=self.random, layout=self.layout)
 
         total_demand = n_retailers * mean_demand
-        supplier_cap = (total_demand / max(1, n_suppliers)) * 1.15
+        supplier_cap = (total_demand / max(1, n_suppliers)) * 1.25
         targets = {
-            Tier.SUPPLIER: (supplier_cap * 1.8, supplier_cap),
-            Tier.HUB: ((total_demand / max(1, n_hubs)) * (base_lead_time + 1.2), 0.0),
-            Tier.RETAILER: (mean_demand * (base_lead_time + 1.0), 0.0),
+            Tier.SUPPLIER: (supplier_cap * 2.5, supplier_cap),
+            Tier.HUB: ((total_demand / max(1, n_hubs)) * (base_lead_time + 2.2), 0.0),
+            Tier.RETAILER: (mean_demand * (base_lead_time + 1.8), 0.0),
         }
 
         self.nodes_by_id: dict[str, SupplyNode] = {}
@@ -124,8 +139,8 @@ class SupplyChainModel(Model):
         self.total_fulfilled = 0.0
         self.retail_orders_step = 0.0
         self.hub_orders_step = 0.0
-        self._demand_window: deque[float] = deque(maxlen=15)
-        self._hub_order_window: deque[float] = deque(maxlen=15)
+        self._demand_window: deque[float] = deque(maxlen=25)
+        self._hub_order_window: deque[float] = deque(maxlen=25)
 
         # Asynchronous shock checks run on the event clock between daily steps
         self.shock_generator = self.schedule_recurring(

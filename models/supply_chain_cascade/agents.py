@@ -26,7 +26,7 @@ class SupplyNode(CellAgent, HasEmitters):
     """A single supplier, regional hub, or retailer in the supply network."""
 
     inventory = Observable(fallback_value=0.0)
-    in_transit = Observable(fallback_value=0.0)
+    on_order = Observable(fallback_value=0.0)
     backlog = Observable(fallback_value=0.0)
     disrupted = Observable(fallback_value=False)
     last_order = Observable(fallback_value=0.0)
@@ -48,7 +48,7 @@ class SupplyNode(CellAgent, HasEmitters):
         self.capacity = capacity
 
         self.inventory = target_stock
-        self.in_transit = 0.0
+        self.on_order = 0.0
         self.backlog = 0.0
         self.disrupted = False
         self.last_order = 0.0
@@ -59,8 +59,8 @@ class SupplyNode(CellAgent, HasEmitters):
 
     @computed_property
     def inventory_position(self) -> float:
-        """Net stock: on-hand plus incoming shipments minus unpaid backlog."""
-        return self.inventory + self.in_transit - self.backlog
+        """Net stock: on-hand plus open upstream orders minus backlog."""
+        return self.inventory + self.on_order - self.backlog
 
     @computed_property
     def stress_level(self) -> str:
@@ -112,6 +112,8 @@ class SupplyNode(CellAgent, HasEmitters):
         if qty <= EPS:
             return 0.0
 
+        # Track open orders immediately to avoid double-ordering during outages
+        self.on_order += qty
         targets = healthy or upstream
         share = qty / len(targets)
         for supplier in targets:
@@ -153,7 +155,6 @@ class SupplyNode(CellAgent, HasEmitters):
             self.backlog = 0.0 if new_backlog <= EPS else new_backlog
 
         for buyer, sent in dispatches:
-            buyer.in_transit += sent
             self.model.schedule_event(
                 buyer.receive_shipment,
                 after=self.model.sample_lead_time(),
@@ -162,9 +163,9 @@ class SupplyNode(CellAgent, HasEmitters):
 
     def receive_shipment(self, qty: float) -> None:
         """Arrival callback scheduled on the model's event clock."""
-        rem_transit = self.in_transit - qty
+        rem_order = self.on_order - qty
         with self.batch():
-            self.in_transit = 0.0 if rem_transit <= EPS else rem_transit
+            self.on_order = 0.0 if rem_order <= EPS else rem_order
             self.inventory += qty
         self._ship_pending()
 
