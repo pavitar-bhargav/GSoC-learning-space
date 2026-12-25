@@ -2,7 +2,7 @@
 After building two grid based models (boltzmann_wealth and predator_prey), I wanted my third model to move off 2D grids and test Mesa 4's newer tools together.
 So, I built a 3-tier supply chain with 3 suppliers, 4 hubs, and 8 retailers where each buyer has a primary and backup partner. When a supplier or hub goes offline, orders reroute and safety buffers rise, making it a clean way to study cascading stockouts while learning Mesa 4's experimental stack.
 
-## Mesa 4 features used
+## Mesa 5 features used
 1. Network + CellAgent to model the 3-tier supplier → hub → retailer graph and layered coordinates.
 2. schedule_event() / schedule_recurring() so shipments arrive after stochastic lead times and outages end automatically.
 3. Observable, @computed_property, and batch() so stress_level updates cleanly without intermediate noise.
